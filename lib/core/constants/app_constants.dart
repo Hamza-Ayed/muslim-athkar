@@ -10,5 +10,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'muslim_azkar.db';
-  static const int currentDataVersion = 6; // Expanded full content
+  static const int currentDataVersion = 7; // Expanded full content + updated Ruqyah
 }

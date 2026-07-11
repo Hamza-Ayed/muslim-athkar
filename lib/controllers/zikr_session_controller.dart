@@ -7,25 +7,73 @@ import 'package:intl/intl.dart';
 import '../core/services/storage_service.dart';
 
 class ZikrSessionController extends GetxController {
-  final AzkarCategory category = Get.arguments['category'];
-  final List<ZikrItem> azkar = Get.arguments['azkar'];
+  late final AzkarCategory category;
+  late final List<ZikrItem> azkar;
   final StorageService _storage = Get.find<StorageService>();
 
   var currentIndex = 0.obs;
-  var currentCount = 0.obs;
+  late RxList<int> counts;
   var totalSessionsReps = 0;
 
+  @override
+  void onInit() {
+    super.onInit();
+    final args = Get.arguments;
+    if (args != null) {
+      category = args['category'];
+      azkar = args['azkar'];
+    }
+    counts = List.generate(azkar.length, (_) => 0).obs;
+    _loadState();
+  }
+
+  void _loadState() {
+    final key = 'zikr_state_${category.id ?? category.name}';
+    final savedState = _storage.getBox().read(key);
+    if (savedState != null) {
+      currentIndex.value = savedState['currentIndex'] ?? 0;
+      totalSessionsReps = savedState['totalSessionsReps'] ?? 0;
+      List<dynamic> savedCounts = savedState['counts'] ?? [];
+      for (int i = 0; i < savedCounts.length && i < counts.length; i++) {
+        counts[i] = savedCounts[i] as int;
+      }
+    }
+  }
+
+  void _saveState() {
+    final key = 'zikr_state_${category.id ?? category.name}';
+    _storage.getBox().write(key, {
+      'currentIndex': currentIndex.value,
+      'totalSessionsReps': totalSessionsReps,
+      'counts': counts.toList(),
+    });
+  }
+
+  void _clearState() {
+    final key = 'zikr_state_${category.id ?? category.name}';
+    _storage.getBox().remove(key);
+  }
+
+  // Helper for testing
+  void initForTest(AzkarCategory cat, List<ZikrItem> list) {
+    category = cat;
+    azkar = list;
+    counts = List.generate(azkar.length, (_) => 0).obs;
+  }
+
   ZikrItem get currentZikr => azkar[currentIndex.value];
-  double get progress => currentCount.value / currentZikr.targetCount;
+  int get currentCount => counts[currentIndex.value];
+  double get progress => currentCount / currentZikr.targetCount;
   double get sessionProgress => (currentIndex.value + progress) / azkar.length;
 
   void increment() {
-    if (currentCount.value < currentZikr.targetCount) {
-      currentCount.value++;
+    if (counts[currentIndex.value] < currentZikr.targetCount) {
+      counts[currentIndex.value]++;
       totalSessionsReps++;
+      _saveState();
       _triggerHaptic(false);
 
-      if (currentCount.value == currentZikr.targetCount) {
+      if (counts[currentIndex.value] == currentZikr.targetCount) {
         _handleZikrCompletion();
       }
     }
@@ -37,7 +85,8 @@ class ZikrSessionController extends GetxController {
     
     if (currentIndex.value < azkar.length - 1) {
       currentIndex.value++;
-      currentCount.value = 0;
+      _saveState();
+      // Removed: currentCount.value = 0; // Persistence: don't reset count
     } else {
       _finishSession();
     }
@@ -60,6 +109,8 @@ class ZikrSessionController extends GetxController {
     String today = DateFormat('yyyy-MM-dd').format(DateTime.now());
     await DbProvider.db.updateDailyStats(today, totalSessionsReps, 1);
     
+    _clearState();
+    
     Get.offNamed('/session-summary', arguments: {
       'category': category,
       'totalReps': totalSessionsReps,
@@ -70,20 +121,38 @@ class ZikrSessionController extends GetxController {
   void previous() {
     if (currentIndex.value > 0) {
       currentIndex.value--;
-      currentCount.value = 0;
+      _saveState();
+      // Removed: currentCount.value = 0; // Persistence: don't reset count
     }
   }
 
   void next() {
     if (currentIndex.value < azkar.length - 1) {
       currentIndex.value++;
-      currentCount.value = 0;
+      _saveState();
+      // Removed: currentCount.value = 0; // Persistence: don't reset count
     }
   }
 
   void restart() {
     currentIndex.value = 0;
-    currentCount.value = 0;
+    for (int i = 0; i < counts.length; i++) {
+      counts[i] = 0;
+    }
     totalSessionsReps = 0;
+    _clearState();
+  }
+
+  void resetCurrentZikr() {
+    int currentC = counts[currentIndex.value];
+    counts[currentIndex.value] = 0;
+    totalSessionsReps -= currentC;
+    if (totalSessionsReps < 0) totalSessionsReps = 0;
+    _saveState();
+  }
+  
+  void onPageChanged(int index) {
+    currentIndex.value = index;
+    _saveState();
   }
 }

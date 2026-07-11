@@ -74,10 +74,18 @@ class QiblaScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  '${controller.qiblaDirection.value.toStringAsFixed(1)}°',
-                  style: TextStyle(color: AppColors.secondary, fontWeight: FontWeight.bold, fontSize: 24),
-                ),
+                Obx(() {
+                  double diff = (controller.heading.value - controller.qiblaDirection.value).abs();
+                  bool isAligned = diff < 2.0 || diff > 358.0;
+                  return Text(
+                    '${controller.qiblaDirection.value.toStringAsFixed(1)}°',
+                    style: TextStyle(
+                      color: isAligned ? AppColors.primary : AppColors.secondary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 24,
+                    ),
+                  );
+                }),
                 const SizedBox(height: 40),
                 _buildCompass(controller),
                 const SizedBox(height: 60),
@@ -136,18 +144,23 @@ class QiblaScreen extends StatelessWidget {
                 color: AppColors.primary,
               ),
               const SizedBox(height: 4),
-              Icon(
-                Icons.navigation,
-                size: 60,
-                color: AppColors.secondary,
-                shadows: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
+              Obx(() {
+                double diff = (controller.heading.value - controller.qiblaDirection.value).abs();
+                while (diff > 180) diff = (360 - diff).abs();
+                bool isAligned = diff < 2.0;
+                return Icon(
+                  Icons.navigation,
+                  size: 60,
+                  color: isAligned ? AppColors.primary : AppColors.secondary,
+                  shadows: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.2),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                );
+              }),
               const SizedBox(height: 100), // Push the icon above center
             ],
           ),

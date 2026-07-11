@@ -8,11 +8,12 @@ import '../core/services/storage_service.dart';
 import '../core/services/notification_service.dart';
 import 'package:intl/intl.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:workmanager/workmanager.dart';
 
 class PrayerTimesController extends GetxController {
   final StorageService _storage = Get.find<StorageService>();
   final NotificationService _notifications = NotificationService();
-  
+
   var isLoading = false.obs;
   var prayerTimes = Rxn<PrayerTimes>();
   var error = ''.obs;
@@ -25,6 +26,18 @@ class PrayerTimesController extends GetxController {
     _loadSavedPrayerTimes();
     fetchPrayerTimes();
     _startCountdown();
+    _registerBackgroundTask();
+  }
+
+  void _registerBackgroundTask() {
+    Workmanager().registerPeriodicTask(
+      "prayer_times_sync",
+      "sync_prayer_times",
+      frequency: const Duration(hours: 1),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+
+      constraints: Constraints(networkType: NetworkType.connected),
+    );
   }
 
   @override
@@ -86,7 +99,7 @@ class PrayerTimesController extends GetxController {
 
     final now = DateTime.now();
     final nextTime = _getNextPrayerDateTime();
-    
+
     final difference = nextTime.difference(now);
     if (difference.isNegative) {
       timeRemaining.value = '00:00:00';
@@ -102,7 +115,7 @@ class PrayerTimesController extends GetxController {
   DateTime _getNextPrayerDateTime() {
     final now = DateTime.now();
     final formatter = DateFormat('HH:mm');
-    
+
     final times = {
       'الفجر': prayerTimes.value!.fajr,
       'الظهر': prayerTimes.value!.dhuhr,
@@ -113,14 +126,26 @@ class PrayerTimesController extends GetxController {
 
     for (var entry in times.entries) {
       final prayerTime = formatter.parse(entry.value);
-      final prayerDateTime = DateTime(now.year, now.month, now.day, prayerTime.hour, prayerTime.minute);
+      final prayerDateTime = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        prayerTime.hour,
+        prayerTime.minute,
+      );
       if (prayerDateTime.isAfter(now)) {
         return prayerDateTime;
       }
     }
 
     final fajrTime = formatter.parse(prayerTimes.value!.fajr);
-    return DateTime(now.year, now.month, now.day + 1, fajrTime.hour, fajrTime.minute);
+    return DateTime(
+      now.year,
+      now.month,
+      now.day + 1,
+      fajrTime.hour,
+      fajrTime.minute,
+    );
   }
 
   Future<void> fetchPrayerTimes() async {
@@ -149,7 +174,7 @@ class PrayerTimesController extends GetxController {
       }
 
       Position position = await Geolocator.getCurrentPosition();
-      
+
       final url = Uri.parse(
         'https://api.aladhan.com/v1/timings/${DateTime.now().millisecondsSinceEpoch ~/ 1000}?latitude=${position.latitude}&longitude=${position.longitude}&method=4',
       );
@@ -159,7 +184,7 @@ class PrayerTimesController extends GetxController {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         final pt = PrayerTimes.fromJson(data);
-        
+
         // Save to storage (original times)
         final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
         var map = pt.toMap();
@@ -167,7 +192,7 @@ class PrayerTimesController extends GetxController {
         _storage.getBox().write('prayer_times', map);
 
         prayerTimes.value = _applyAdjustments(pt);
-        
+
         _updateCountdown();
         _scheduleAllNotifications();
         _updateHomeWidget();
@@ -185,7 +210,7 @@ class PrayerTimesController extends GetxController {
     var adjustments = _storage.loadPrayerAdjustments();
     adjustments[name] = minutes;
     _storage.savePrayerAdjustments(adjustments);
-    
+
     // Re-apply to current times
     final savedData = _storage.getBox().read('prayer_times');
     if (savedData != null) {
@@ -207,12 +232,12 @@ class PrayerTimesController extends GetxController {
 
   void _scheduleAllNotifications() async {
     if (prayerTimes.value == null) return;
-    
+
     await _notifications.cancelAllNotifications();
 
     final isEnabled = _storage.getBox().read('notifications_enabled') ?? true;
     if (!isEnabled) return;
-    
+
     final times = {
       'الفجر': prayerTimes.value!.fajr,
       'الظهر': prayerTimes.value!.dhuhr,
@@ -227,8 +252,14 @@ class PrayerTimesController extends GetxController {
 
     for (var entry in times.entries) {
       final prayerTime = formatter.parse(entry.value);
-      DateTime prayerDateTime = DateTime(now.year, now.month, now.day, prayerTime.hour, prayerTime.minute);
-      
+      DateTime prayerDateTime = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        prayerTime.hour,
+        prayerTime.minute,
+      );
+
       // If the prayer time has already passed today, schedule for tomorrow
       if (prayerDateTime.isBefore(now)) {
         prayerDateTime = prayerDateTime.add(const Duration(days: 1));
@@ -247,7 +278,7 @@ class PrayerTimesController extends GetxController {
     if (prayerTimes.value == null) return '';
     final now = DateTime.now();
     final formatter = DateFormat('HH:mm');
-    
+
     final times = {
       'الفجر': prayerTimes.value!.fajr,
       'الظهر': prayerTimes.value!.dhuhr,
@@ -258,7 +289,13 @@ class PrayerTimesController extends GetxController {
 
     for (var entry in times.entries) {
       final prayerTime = formatter.parse(entry.value);
-      final prayerDateTime = DateTime(now.year, now.month, now.day, prayerTime.hour, prayerTime.minute);
+      final prayerDateTime = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        prayerTime.hour,
+        prayerTime.minute,
+      );
       if (prayerDateTime.isAfter(now)) {
         return entry.key;
       }
@@ -274,7 +311,7 @@ class PrayerTimesController extends GetxController {
       final outputFormat = DateFormat('hh:mm a'); // Standard AM/PM
       final dateTime = inputFormat.parse(time);
       String formatted = outputFormat.format(dateTime);
-      
+
       // Localize AM/PM to Arabic if possible, or just keep it simple.
       // Usually users prefer 'ص' for AM and 'م' for PM in Arabic apps.
       return formatted.replaceAll('AM', 'ص').replaceAll('PM', 'م');
@@ -288,11 +325,21 @@ class PrayerTimesController extends GetxController {
     final name = getNextPrayerName();
     String time = '';
     switch (name) {
-      case 'الفجر': time = prayerTimes.value!.fajr; break;
-      case 'الظهر': time = prayerTimes.value!.dhuhr; break;
-      case 'العصر': time = prayerTimes.value!.asr; break;
-      case 'المغرب': time = prayerTimes.value!.maghrib; break;
-      case 'العشاء': time = prayerTimes.value!.isha; break;
+      case 'الفجر':
+        time = prayerTimes.value!.fajr;
+        break;
+      case 'الظهر':
+        time = prayerTimes.value!.dhuhr;
+        break;
+      case 'العصر':
+        time = prayerTimes.value!.asr;
+        break;
+      case 'المغرب':
+        time = prayerTimes.value!.maghrib;
+        break;
+      case 'العشاء':
+        time = prayerTimes.value!.isha;
+        break;
     }
     return formatToAMPM(time);
   }
@@ -305,12 +352,13 @@ class PrayerTimesController extends GetxController {
     final timestamp = nextTime.millisecondsSinceEpoch;
 
     await HomeWidget.setAppGroupId('group.muslim.athkar');
-    
+
     await HomeWidget.saveWidgetData<String>('next_prayer_name', nextName);
     await HomeWidget.saveWidgetData<int>('next_prayer_timestamp', timestamp);
-    
+
     await HomeWidget.updateWidget(
-      name: 'PrayerWidget',
+      name: 'PrayerWidgetProvider',
+      androidName: 'PrayerWidgetProvider',
       iOSName: 'PrayerWidget',
     );
   }

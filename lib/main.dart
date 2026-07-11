@@ -15,11 +15,26 @@ import 'presentation/screens/stats_screen.dart';
 import 'presentation/screens/tasbeeh_screen.dart';
 import 'presentation/screens/qibla_screen.dart';
 import 'presentation/screens/settings_screen.dart';
+import 'controllers/qibla_controller.dart';
+
+import 'package:workmanager/workmanager.dart';
+import 'core/services/background_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await GetStorage.init();
-  await NotificationService().init();
+
+  try {
+    await GetStorage.init();
+    await NotificationService().init();
+
+    // Initialize Workmanager
+    await Workmanager().initialize(
+      callbackDispatcher,
+      isInDebugMode: false,
+    );
+  } catch (e) {
+    debugPrint('Error during initialization: $e');
+  }
 
   runApp(const MuslimAzkarApp());
 }
@@ -37,6 +52,25 @@ class MuslimAzkarApp extends StatelessWidget {
       textDirection: TextDirection.rtl,
       theme: AppTheme.light,
       initialRoute: '/splash',
+      routingCallback: (routing) {
+        if (routing?.current == '/qibla') {
+          if (Get.isRegistered<QiblaController>()) {
+            final qiblaController = Get.find<QiblaController>();
+            qiblaController.enableVibration = true;
+            qiblaController.startListening();
+          }
+        } else if (routing?.current == '/home') {
+          if (Get.isRegistered<QiblaController>()) {
+            final qiblaController = Get.find<QiblaController>();
+            qiblaController.enableVibration = false;
+            qiblaController.startListening();
+          }
+        } else {
+          if (Get.isRegistered<QiblaController>()) {
+            Get.find<QiblaController>().stopListening();
+          }
+        }
+      },
       getPages: [
         GetPage(name: '/splash', page: () => const SplashScreen()),
         GetPage(name: '/home', page: () => const HomeScreen()),

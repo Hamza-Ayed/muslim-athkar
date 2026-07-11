@@ -10,16 +10,20 @@ class SplashController extends GetxController {
   }
 
   Future<void> _initialize() async {
-    // 1. Init Storage Service
-    await Get.putAsync(() => StorageService().init());
-    
-    // 2. Seed Data if necessary
-    await DataSeeder.seedInitialData();
-    
-    // 3. Small delay for splash aesthetic
-    await Future.delayed(const Duration(seconds: 2));
-    
-    // 4. Navigate to Home
-    Get.offAllNamed('/home');
+    try {
+      // 1. Init Storage Service
+      await Get.putAsync(() => StorageService().init());
+      
+      // 2. Seed Data if necessary
+      await DataSeeder.seedInitialData();
+    } catch (e) {
+      print('Splash initialization error: $e');
+    } finally {
+      // 3. Small delay for splash aesthetic
+      await Future.delayed(const Duration(seconds: 2));
+      
+      // 4. Navigate to Home
+      Get.offAllNamed('/home');
+    }
   }
 }

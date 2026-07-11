@@ -1,7 +1,9 @@
 import 'package:get/get.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:vibration/vibration.dart';
 import 'dart:math' as math;
+import 'dart:async';
 
 class QiblaController extends GetxController {
   var heading = 0.0.obs;
@@ -49,7 +51,9 @@ class QiblaController extends GetxController {
 
       hasPermission.value = true;
       await _calculateQibla();
-      _listenToCompass();
+      // startListening() will be controlled by route, but we can do an initial fetch
+      // or we can let routingCallback handle it. For safety we won't auto-listen here
+      // to avoid background listening when not intended.
     } catch (e) {
       error.value = 'حدث خطأ غير متوقع: $e';
     } finally {
@@ -81,9 +85,51 @@ class QiblaController extends GetxController {
     }
   }
 
-  void _listenToCompass() {
-    FlutterCompass.events?.listen((event) {
-      heading.value = event.heading ?? 0.0;
-    });
+  StreamSubscription<CompassEvent>? _compassSubscription;
+  bool enableVibration = false;
+
+  void startListening() {
+    if (_compassSubscription == null) {
+      _compassSubscription = FlutterCompass.events?.listen((event) {
+        heading.value = event.heading ?? 0.0;
+        if (enableVibration) _checkAlignment();
+      });
+    } else if (_compassSubscription?.isPaused ?? false) {
+      _compassSubscription?.resume();
+    }
+  }
+
+  void stopListening() {
+    _compassSubscription?.pause();
+  }
+
+  @override
+  void onClose() {
+    _compassSubscription?.cancel();
+    super.onClose();
+  }
+
+  bool _isVibrating = false;
+  void _checkAlignment() async {
+    if (qiblaDirection.value == 0.0) return;
+
+    // Normalize heading to 0-360
+    double currentHeading = (heading.value + 360) % 360;
+
+    // Normalize heading difference
+    double diff = (currentHeading - qiblaDirection.value).abs();
+    if (diff > 180) diff = (360 - diff).abs();
+
+    // If difference is small (within 2 degrees), trigger vibration
+    if (diff < 2.0) {
+      if (!_isVibrating) {
+        _isVibrating = true;
+        Vibration.vibrate(duration: 100);
+        // Cooldown to prevent continuous vibration
+        Future.delayed(const Duration(milliseconds: 1500), () {
+          _isVibrating = false;
+        });
+      }
+    }
   }
 }
